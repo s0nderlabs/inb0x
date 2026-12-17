@@ -3,6 +3,7 @@ import { getOAuth2Client, getUserEmail } from './auth.js'
 import { initGmail } from './gmail.js'
 import { connectMcp } from './server.js'
 import { startImap, stopImap } from './imap.js'
+import { shouldWatch } from './watcher.js'
 
 process.on('unhandledRejection', (err) => {
   process.stderr.write(`inb0x: unhandled rejection: ${err}\n`)
@@ -23,8 +24,14 @@ initGmail(oauth2)
 const mcp = await connectMcp(userEmail)
 process.stderr.write('inb0x: mcp connected\n')
 
-// 4. Start IMAP IDLE for real-time notifications
-startImap(oauth2, userEmail, mcp)
+// 4. Start IMAP IDLE for real-time notifications, only where they can show
+const watch = shouldWatch()
+if (watch.watch) {
+  process.stderr.write(`inb0x: imap: watcher on (${watch.reason})\n`)
+  startImap(oauth2, userEmail, mcp)
+} else {
+  process.stderr.write(`inb0x: imap: watcher off (${watch.reason}); Gmail tools still work\n`)
+}
 
 // 5. Shutdown handling
 process.stdin.resume()

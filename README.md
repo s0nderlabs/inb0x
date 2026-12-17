@@ -111,6 +111,8 @@ When loaded with `--channels`, inb0x uses IMAP IDLE to push real-time email noti
 ← inb0x · John Doe: Meeting tomorrow at 3pm
 ```
 
+Only the session that lists inb0x in `--channels` runs the IMAP watcher; other sessions with the plugin enabled keep all Gmail tools but hold no IMAP connection (Gmail allows about 15 per account). Set `INB0X_IMAP=1` to force the watcher on in a session, or `INB0X_IMAP=0` to turn it off.
+
 ### Notification Filtering
 
 Configure via the `email__config` tool or `~/.config/inb0x/config.json`:

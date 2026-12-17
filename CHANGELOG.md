@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-12-17
+
+### Fixed
+
+- The live mail watcher leaked IMAP connections: every reconnect opened a new connection without closing the old one, and connecting had no timeout. Each server piled up 20+ open connections until Gmail refused new ones ("Too many simultaneous connections"), and new mail stopped arriving as notifications. The old connection is now always closed before a new one opens, events from stale connections are ignored, connect and INBOX open time out after 30 s, and reconnects back off from 10 s to 5 min. IDLE is re-issued every 10 minutes.
+- Gmail's own reason for a refused connection is now logged next to "connect failed".
+
+### Changed
+
+- The live watcher runs only in a Claude Code session that lists inb0x in `--channels` (or `--dangerously-load-development-channels`), since notifications cannot show anywhere else. Other sessions keep every Gmail tool and hold no IMAP connection. Set `INB0X_IMAP=1` to force the watcher on, or `INB0X_IMAP=0` to turn it off.
+
 ## [0.3.0] - 2026-05-15
 
 ### Added
@@ -43,6 +54,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Skills: `/inb0x:inbox`, `/inb0x:notify`, `/inb0x:cleanup`
 - Plugin manifest for Claude Code marketplace distribution
 
+[0.3.1]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.3.1
 [0.3.0]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.3.0
 [0.2.0]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.2.0
 [0.1.1]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.1.1

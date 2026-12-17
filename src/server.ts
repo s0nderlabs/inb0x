@@ -13,7 +13,7 @@ import { dirname } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const CHANNEL_NAME = 'inb0x'
-const CHANNEL_VERSION = '0.3.0'
+const CHANNEL_VERSION = '0.3.1'
 
 const ATTACHMENTS_SCHEMA = {
   type: 'array' as const,
