@@ -26,14 +26,14 @@ Messages:  7,371
 Threads:   6,503
 
 Recent unread (5):
-  • Muhammad Alkautsar — Re: testing
+  • Alex Example — Re: testing
   • ETHGlobal Team — Don't forget to finish applying...
   • Supabase — Security vulnerabilities detected
   ...
 
 Notifications:
   Categories: primary
-  VIP: alkautsarf22@gmail.com
+  VIP: alex@example.com
   Keywords: urgent, payment, hackathon
   Quiet: 23:00 – 07:00
 ```

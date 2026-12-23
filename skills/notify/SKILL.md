@@ -19,7 +19,7 @@ Call `email__config` with `action: "get"` and display the current settings in a 
 inb0x Notification Settings
 ───────────────────────────
 Categories:  primary
-VIP:         alkautsarf22@gmail.com, boss@company.com
+VIP:         alex@example.com, boss@company.com
 Keywords:    urgent, payment, hackathon
 Quiet hours: 23:00 – 07:00
 Digest:      off
