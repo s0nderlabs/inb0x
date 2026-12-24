@@ -135,12 +135,15 @@ async function connect(
       if (data.count <= data.prevCount) return
 
       try {
+        const config = loadConfig()
         const range = `${data.prevCount + 1}:*`
         process.stderr.write(`inb0x: imap: fetching range ${range}\n`)
 
         for await (const msg of c.fetch(range, {
           envelope: true,
           flags: true,
+          // Gmail labels (X-GM-LABELS), asked for only when a label filter is set
+          ...(config.notifications.labels.length > 0 ? { labels: true } : {}),
         })) {
           const from = msg.envelope?.from?.[0]
             ? `${msg.envelope.from[0].name || ''} <${msg.envelope.from[0].address || ''}>`
@@ -150,11 +153,10 @@ async function connect(
 
           process.stderr.write(`inb0x: imap: new email from ${fromAddr}: ${subject}\n`)
 
-          const config = loadConfig()
-
-          // IMAP has no Gmail category labels; empty labels count as primary,
-          // so the VIP/keyword/category rules in config decide.
-          if (!shouldNotify(config, fromAddr, [], subject)) {
+          // IMAP has no Gmail category labels; without a label filter the list
+          // is empty and counts as primary, so the VIP/keyword/category rules
+          // in config decide.
+          if (!shouldNotify(config, fromAddr, [...(msg.labels ?? [])], subject)) {
             process.stderr.write(`inb0x: imap: filtered out by config\n`)
             continue
           }

@@ -5,10 +5,10 @@ Full-power Gmail plugin for Claude Code. Real-time email notifications via chann
 ## What It Does
 
 - **Real-time push** — IMAP IDLE delivers new emails as channel notifications the moment they land
-- **16 tools** — search, read, send, reply, forward, batch trash/archive/spam/label, unsubscribe, filters, cleanup, subscriptions, config
+- **19 tools** — search, read, send, reply, forward, batch trash/archive/spam/label, unsubscribe, filters, labels, cleanup, subscriptions, config
 - **Batch-first** — every modification tool handles up to 1000 messages per call via Gmail's `batchModify`
 - **Smart unsubscribe** — parses `List-Unsubscribe` headers, auto-executes one-click POST or mailto
-- **Configurable notifications** — VIP list, keyword filters, category filters, quiet hours, digest mode
+- **Configurable notifications** — VIP list, keyword filters, label filter, category filters, quiet hours, digest mode
 
 ## Install
 
@@ -95,7 +95,8 @@ On first launch, inb0x opens your browser for Google OAuth authorization. Sign i
 | `email__label` | Batch add/remove labels |
 | `email__mark_read` | Batch mark as read |
 | `email__unsubscribe` | Auto one-click POST, mailto, or return URL |
-| `email__filters` | Create/list/delete Gmail filters |
+| `email__filters` | Create/list/delete Gmail filters (labels by name or ID) |
+| `email__labels` | List labels, create a label |
 | `email__stats` | Inbox count, total messages/threads |
 | `email__cleanup` | Compound: search + batch action |
 | `email__subscriptions` | Scan senders with unsub method info |
@@ -123,6 +124,7 @@ Configure via the `email__config` tool or `~/.config/inb0x/config.json`:
     "categories": ["primary"],
     "vip": ["boss@company.com"],
     "keywords": ["urgent", "payment"],
+    "labels": [],
     "quiet_hours": { "start": "23:00", "end": "07:00" },
     "digest": false,
     "digest_interval_minutes": 15
@@ -133,8 +135,18 @@ Configure via the `email__config` tool or `~/.config/inb0x/config.json`:
 - **categories** — Gmail categories to notify for. Empty = VIP/keywords only
 - **vip** — always notify, regardless of category or quiet hours
 - **keywords** — notify if subject contains any keyword
+- **labels**: Gmail label names, e.g. `["finance"]`. Empty (default) = off
 - **quiet_hours** — suppress notifications during this window
 - **digest** — batch notifications into periodic summaries
+
+Rules run in this order, first match decides:
+
+1. VIP sender or keyword in the subject: notify, even in quiet hours
+2. Quiet hours: suppress
+3. `labels` set: notify only if the mail carries one of them, whatever its category
+4. Otherwise: the `categories` filter
+
+Label names ignore case and match exactly, so `finance` does not cover `finance/bills`. For label-only notifications, leave `vip` and `keywords` empty. The watcher follows the inbox, so a Gmail filter that skips the inbox also skips the notification, and adding a label to a message later does not trigger one.
 
 ## Skills
 
@@ -170,7 +182,7 @@ MCP Server (Bun + TypeScript)
     |   +-- Auto-reconnect
     |
     +-- TOOLS: Gmail API (OAuth2)
-        |-- 16 tools covering full email management
+        |-- 19 tools covering full email management
         +-- Batch-first design
 ```
 

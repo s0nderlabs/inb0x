@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- `labels` notification setting: only mail carrying one of the chosen Gmail labels notifies. Off by default. It takes the place of the category filter; VIP senders and keywords still always notify, and quiet hours still apply. `email__config` warns when a label does not exist in Gmail.
+- `email__labels` tool: list Gmail labels with their IDs, or create one.
+
+### Fixed
+
+- `email__filters` create accepts label names. Gmail's filter API takes only label IDs, so a name failed with "Invalid label". A label that does not exist now gives an error that says how to create it.
+
 ## [0.3.1] - 2026-12-17
 
 ### Fixed
@@ -54,6 +65,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Skills: `/inb0x:inbox`, `/inb0x:notify`, `/inb0x:cleanup`
 - Plugin manifest for Claude Code marketplace distribution
 
+[0.4.0]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.4.0
 [0.3.1]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.3.1
 [0.3.0]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.3.0
 [0.2.0]: https://github.com/s0nderlabs/inb0x/releases/tag/v0.2.0

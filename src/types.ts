@@ -3,6 +3,8 @@ export interface InboxConfig {
     categories: string[]
     vip: string[]
     keywords: string[]
+    /** Gmail label names. When non-empty these decide instead of `categories`. */
+    labels: string[]
     quiet_hours: { start: string; end: string } | null
     digest: boolean
     digest_interval_minutes: number
@@ -14,6 +16,7 @@ export const DEFAULT_CONFIG: InboxConfig = {
     categories: ['primary'],
     vip: [],
     keywords: [],
+    labels: [],
     quiet_hours: null,
     digest: false,
     digest_interval_minutes: 15,

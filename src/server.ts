@@ -13,7 +13,7 @@ import { dirname } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const CHANNEL_NAME = 'inb0x'
-const CHANNEL_VERSION = '0.3.1'
+const CHANNEL_VERSION = '0.4.0'
 
 const ATTACHMENTS_SCHEMA = {
   type: 'array' as const,
@@ -54,10 +54,11 @@ export function createServer(userEmail: string) {
         '- email__mark_read: Batch mark as read',
         '- email__unsubscribe: Parse List-Unsubscribe header and execute',
         '- email__filters: Create/list/delete Gmail filters',
+        '- email__labels: List or create Gmail labels',
         '- email__stats: Inbox count, unread, category breakdown',
         '- email__cleanup: Smart bulk operations (search + batch modify)',
         '- email__subscriptions: List subscription senders with unsubscribe info',
-        '- email__config: View or update notification settings (VIP, keywords, categories, quiet hours)',
+        '- email__config: View or update notification settings (VIP, keywords, labels, categories, quiet hours)',
         '- email__attachments: List attachments on a message or thread',
         '- email__download_attachment: Download an attachment to a local file',
       ].join('\n'),
@@ -242,11 +243,23 @@ export function createServer(userEmail: string) {
             to: { type: 'string', description: 'To address pattern (for create)' },
             subject: { type: 'string', description: 'Subject pattern (for create)' },
             query: { type: 'string', description: 'Gmail query (for create)' },
-            add_label: { type: 'string', description: 'Label to add (for create)' },
-            remove_label: { type: 'string', description: 'Label to remove (for create)' },
+            add_label: { type: 'string', description: 'Label to add, by name or ID (for create). Must already exist: create it with email__labels' },
+            remove_label: { type: 'string', description: 'Label to remove, by name or ID (for create)' },
             archive: { type: 'boolean', description: 'Auto-archive matching messages (for create)' },
             trash: { type: 'boolean', description: 'Auto-trash matching messages (for create)' },
             mark_read: { type: 'boolean', description: 'Auto-mark-read matching messages (for create)' },
+          },
+          required: ['action'],
+        },
+      },
+      {
+        name: 'email__labels',
+        description: 'List Gmail labels with their IDs, or create a new label. Creating a label that already exists returns the existing one.',
+        inputSchema: {
+          type: 'object' as const,
+          properties: {
+            action: { type: 'string', enum: ['list', 'create'], description: 'Action to perform' },
+            name: { type: 'string', description: 'Label name (for create). Use "/" to nest, e.g. "finance/bills"' },
           },
           required: ['action'],
         },
@@ -315,7 +328,7 @@ export function createServer(userEmail: string) {
       },
       {
         name: 'email__config',
-        description: 'View or update notification settings (VIP list, keyword filters, categories, quiet hours, digest mode).',
+        description: 'View or update notification settings (VIP list, keyword filters, labels, categories, quiet hours, digest mode).',
         inputSchema: {
           type: 'object' as const,
           properties: {
@@ -334,6 +347,11 @@ export function createServer(userEmail: string) {
               type: 'array',
               items: { type: 'string' },
               description: 'Subject keywords — always notify if subject contains any of these',
+            },
+            labels: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Gmail label names (e.g., ["finance"]). When set, only mail with one of these labels notifies, in place of the category filter. VIP and keywords still always notify, and quiet hours still apply. Empty array = off.',
             },
             quiet_start: { type: 'string', description: 'Quiet hours start (e.g., "22:00"). Set both start and end, or omit to disable.' },
             quiet_end: { type: 'string', description: 'Quiet hours end (e.g., "07:00")' },
@@ -375,6 +393,8 @@ export function createServer(userEmail: string) {
           return await handleUnsubscribe(args)
         case 'email__filters':
           return await handleFilters(args)
+        case 'email__labels':
+          return await handleLabels(args)
         case 'email__stats':
           return await handleStats()
         case 'email__cleanup':
@@ -386,7 +406,7 @@ export function createServer(userEmail: string) {
         case 'email__download_attachment':
           return await handleDownloadAttachment(args)
         case 'email__config':
-          return handleConfig(args)
+          return await handleConfig(args)
         default:
           return toolError(`Unknown tool: ${req.params.name}`)
       }
@@ -651,8 +671,22 @@ async function handleFilters(args: Record<string, unknown>) {
     if (args.query) criteria.query = args.query as string
 
     const filterAction: Record<string, unknown> = {}
-    if (args.add_label) filterAction.addLabelIds = [args.add_label as string]
-    if (args.remove_label) filterAction.removeLabelIds = [args.remove_label as string]
+    if (args.add_label || args.remove_label) {
+      // The filters API takes label IDs only, so turn names into IDs first
+      const labels = await gmail.listLabels()
+      for (const [arg, key] of [['add_label', 'addLabelIds'], ['remove_label', 'removeLabelIds']] as const) {
+        const wanted = args[arg] as string | undefined
+        if (!wanted) continue
+        const id = gmail.findLabel(labels, wanted)?.id
+        if (!id) {
+          const fix = arg === 'add_label'
+            ? `Create it first with email__labels {action: "create", name: "${wanted}"}`
+            : 'Check the name with email__labels {action: "list"}'
+          return toolError(`Label "${wanted}" does not exist, so no filter was created. ${fix}`)
+        }
+        filterAction[key] = [id]
+      }
+    }
     if (args.archive) filterAction.removeLabelIds = [...(filterAction.removeLabelIds as string[] ?? []), 'INBOX']
     if (args.trash) filterAction.addLabelIds = [...(filterAction.addLabelIds as string[] ?? []), 'TRASH']
     if (args.mark_read) filterAction.removeLabelIds = [...(filterAction.removeLabelIds as string[] ?? []), 'UNREAD']
@@ -662,6 +696,28 @@ async function handleFilters(args: Record<string, unknown>) {
   }
 
   return toolError('Invalid action. Use: list, create, delete')
+}
+
+async function handleLabels(args: Record<string, unknown>) {
+  const action = args.action as string
+
+  if (action === 'list') {
+    const labels = await gmail.listLabels()
+    if (labels.length === 0) return toolResult('No labels found.')
+    const lines = labels.map(l => `[${l.id}] ${l.name}${l.type === 'system' ? ' (system)' : ''}`)
+    return toolResult(`Labels (${labels.length}):\n${lines.join('\n')}`)
+  }
+
+  if (action === 'create') {
+    const name = ((args.name as string | undefined) ?? '').trim()
+    if (!name) return toolError('name is required for create')
+    const existing = gmail.findLabel(await gmail.listLabels(), name)
+    if (existing) return toolResult(`Label "${existing.name}" already exists. ID: ${existing.id}`)
+    const label = await gmail.createLabel(name)
+    return toolResult(`Label "${label.name}" created. ID: ${label.id}`)
+  }
+
+  return toolError('Invalid action. Use: list, create')
 }
 
 async function handleStats() {
@@ -903,7 +959,31 @@ async function handleDownloadAttachment(args: Record<string, unknown>) {
   )
 }
 
-function handleConfig(args: Record<string, unknown>) {
+/** A mistyped label silences notifications, so say so when it is set. */
+async function labelWarning(wanted: string[]): Promise<string> {
+  if (wanted.length === 0) return ''
+  // Gmail may send such a name in a form the IMAP parser drops, and the mail would then stay silent
+  const risky = wanted.filter(w => /["\\]/.test(w))
+  const quoteNote = risky.length > 0
+    ? `\n\nWarning: ${risky.join(', ')}: names with a quote or a backslash may not be recognised, so matching mail could stay silent. Rename the label to be safe.`
+    : ''
+  try {
+    const labels = await gmail.listLabels()
+    // The watcher sees user labels plus Important and Starred, matched by name
+    const seen = new Set(
+      labels
+        .filter(l => l.type !== 'system' || l.id === 'IMPORTANT' || l.id === 'STARRED')
+        .map(l => l.name?.toLowerCase()),
+    )
+    const unknown = wanted.filter(w => !seen.has(w.toLowerCase()))
+    if (unknown.length === 0) return quoteNote
+    return `${quoteNote}\n\nWarning: no mail can match ${unknown.map(u => `"${u}"`).join(', ')}: not a Gmail label name that notifications can use. Check email__labels {action: "list"} or create it there.`
+  } catch {
+    return `${quoteNote}\n\nNote: saved, but could not check that these labels exist in Gmail.`
+  }
+}
+
+async function handleConfig(args: Record<string, unknown>) {
   const action = args.action as string
   const config = loadConfig()
 
@@ -915,6 +995,9 @@ function handleConfig(args: Record<string, unknown>) {
     if (args.categories !== undefined) config.notifications.categories = args.categories as string[]
     if (args.vip !== undefined) config.notifications.vip = args.vip as string[]
     if (args.keywords !== undefined) config.notifications.keywords = args.keywords as string[]
+    if (args.labels !== undefined) {
+      config.notifications.labels = (args.labels as string[]).map(l => l.trim()).filter(Boolean)
+    }
     if (args.quiet_start && args.quiet_end) {
       config.notifications.quiet_hours = {
         start: args.quiet_start as string,
@@ -927,7 +1010,8 @@ function handleConfig(args: Record<string, unknown>) {
     if (args.digest_interval !== undefined) config.notifications.digest_interval_minutes = args.digest_interval as number
 
     saveConfig(config)
-    return toolResult(`Config updated:\n${JSON.stringify(config, null, 2)}`)
+    const warning = args.labels !== undefined ? await labelWarning(config.notifications.labels) : ''
+    return toolResult(`Config updated:\n${JSON.stringify(config, null, 2)}${warning}`)
   }
 
   return toolError('Invalid action. Use: get, set')

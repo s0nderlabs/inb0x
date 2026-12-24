@@ -250,6 +250,25 @@ export async function listLabels(): Promise<gmail_v1.Schema$Label[]> {
   return res.data.labels ?? []
 }
 
+export async function createLabel(name: string): Promise<gmail_v1.Schema$Label> {
+  const res = await gmail().users.labels.create({
+    userId: 'me',
+    requestBody: { name, labelListVisibility: 'labelShow', messageListVisibility: 'show' },
+  })
+  return res.data
+}
+
+/** Find a label by ID, then exact name, then name ignoring case. */
+export function findLabel(
+  labels: gmail_v1.Schema$Label[],
+  nameOrId: string,
+): gmail_v1.Schema$Label | undefined {
+  const want = nameOrId.trim()
+  return labels.find(l => l.id === want)
+    ?? labels.find(l => l.name === want)
+    ?? labels.find(l => l.name?.toLowerCase() === want.toLowerCase())
+}
+
 // ── Profile ───────────────────────────────────────────────────────
 
 export async function getProfile(): Promise<gmail_v1.Schema$Profile> {
